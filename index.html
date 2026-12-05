@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Conecta Palabras · Español - Checo</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Outfit & Plus Jakarta Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --bg-gradient: linear-gradient(135deg, #fdfcfb 0%, #f3efe9 100%);
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background: var(--bg-gradient);
+            min-height: 100dvh;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+
+        h1, h2, h3, .font-display {
+            font-family: 'Outfit', sans-serif;
+        }
+
+        /* Animaciones de tarjetas */
+        .word-card {
+            transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+                        background-color 0.2s ease,
+                        border-color 0.2s ease,
+                        box-shadow 0.2s ease,
+                        opacity 0.35s ease;
+            touch-action: manipulation;
+        }
+
+        .word-card:not(.matched):not(.error):active {
+            transform: scale(0.97);
+        }
+
+        /* Estado seleccionado */
+        .word-card.selected {
+            background-color: #eef2ff;
+            border-color: #4f46e5;
+            box-shadow: 0 8px 20px -4px rgba(79, 70, 229, 0.25);
+            transform: translateY(-2px);
+        }
+
+        /* Estado correcto */
+        .word-card.matched {
+            background-color: #ecfdf5;
+            border-color: #10b981;
+            color: #065f46;
+            opacity: 0.52;
+            transform: scale(0.98);
+            pointer-events: none;
+            box-shadow: none;
+        }
+
+        /* Estado incorrecto (vibración) */
+        .word-card.error {
+            background-color: #fef2f2;
+            border-color: #ef4444;
+            color: #991b1b;
+            animation: shake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+        }
+
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-2px, 0, 0); }
+            20%, 80% { transform: translate3d(4px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-6px, 0, 0); }
+            40%, 60% { transform: translate3d(6px, 0, 0); }
+        }
+
+        /* Entrada suave de ronda */
+        @keyframes popIn {
+            0% { opacity: 0; transform: translateY(8px) scale(0.97); }
+            100% { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        .card-enter {
+            animation: popIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        /* Barra de desplazamiento limpia para el editor */
+        textarea::-webkit-scrollbar {
+            width: 8px;
+        }
+        textarea::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 8px;
+        }
+        textarea::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 8px;
+        }
+        textarea::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="text-slate-800 flex flex-col justify-between">
+
+    <!-- ENCABEZADO Y ESTADÍSTICAS -->
+    <header class="w-full max-w-4xl mx-auto px-4 pt-3 pb-2 sm:pt-5">
+        <div class="flex items-center justify-between gap-2 bg-white/85 backdrop-blur-md border border-slate-200/80 rounded-2xl px-3.5 py-2.5 sm:px-5 sm:py-3 shadow-sm">
+            <!-- Título -->
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-amber-500 to-rose-500 flex items-center justify-center text-white font-display font-bold text-lg shadow-sm">
+                    ES·CZ
+                </div>
+                <div>
+                    <h1 class="font-display font-bold text-base sm:text-lg leading-tight text-slate-900">Conecta Palabras</h1>
+                    <p class="text-[11px] sm:text-xs text-slate-500 font-medium" id="deck-status-label">Cargando banco...</p>
+                </div>
+            </div>
+
+            <!-- Controles de acción -->
+            <div class="flex items-center gap-1.5 sm:gap-2">
+                <!-- Botón Sonido -->
+                <button id="btn-sound" onclick="toggleSound()" title="Activar/Desactivar sonido"
+                    class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-700 transition flex items-center justify-center">
+                    <!-- Icono sonido activo -->
+                    <svg id="icon-sound-on" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+                    </svg>
+                    <!-- Icono sonido silencio -->
+                    <svg id="icon-sound-off" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 hidden text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+                    </svg>
+                </button>
+
+                <!-- Botón Abrir Base de Datos -->
+                <button onclick="openDatabaseModal()"
+                    class="flex items-center gap-1.5 px-3 py-2 sm:px-4 sm:py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-semibold text-xs sm:text-sm shadow-sm shadow-indigo-200 transition">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4" />
+                    </svg>
+                    <span>Mis Palabras</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Barra de métricas rápidas -->
+        <div class="grid grid-cols-4 gap-2 mt-2.5">
+            <div class="bg-white/80 border border-slate-200/70 rounded-xl py-1.5 px-2.5 text-center">
+                <span class="block text-[10px] uppercase tracking-wider text-slate-400 font-bold">Ronda</span>
+                <span id="stat-round" class="font-display font-bold text-sm sm:text-base text-slate-800">1</span>
+            </div>
+            <div class="bg-white/80 border border-slate-200/70 rounded-xl py-1.5 px-2.5 text-center">
+                <span class="block text-[10px] uppercase tracking-wider text-slate-400 font-bold">Racha</span>
+                <span id="stat-streak" class="font-display font-bold text-sm sm:text-base text-amber-600">0 🔥</span>
+            </div>
+            <div class="bg-white/80 border border-slate-200/70 rounded-xl py-1.5 px-2.5 text-center">
+                <span class="block text-[10px] uppercase tracking-wider text-slate-400 font-bold">Parejas</span>
+                <span id="stat-matched" class="font-display font-bold text-sm sm:text-base text-emerald-600">0</span>
+            </div>
+            <div class="bg-white/80 border border-slate-200/70 rounded-xl py-1.5 px-2.5 text-center">
+                <span class="block text-[10px] uppercase tracking-wider text-slate-400 font-bold">Precisión</span>
+                <span id="stat-accuracy" class="font-display font-bold text-sm sm:text-base text-indigo-600">100%</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- TABLERO PRINCIPAL DE JUEGO (8 TARJETAS: 4 ES / 4 CZ) -->
+    <main class="flex-1 w-full max-w-4xl mx-auto px-4 py-2 sm:py-4 flex flex-col justify-center">
+        
+        <!-- Banner de feedback / celebración de ronda -->
+        <div class="h-8 mb-2 flex items-center justify-center">
+            <div id="round-banner" class="hidden items-center gap-2 px-4 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 font-semibold text-xs sm:text-sm shadow-sm transition-all">
+                <span>✨ ¡Ronda completada! Cargando nuevas tarjetas...</span>
+            </div>
+            <p id="helper-hint" class="text-xs sm:text-sm text-slate-500 font-medium text-center">
+                Toca una palabra en <span class="text-amber-700 font-semibold">español</span> y su traducción en <span class="text-indigo-700 font-semibold">checo</span>
+            </p>
+        </div>
+
+        <!-- Encabezados de Columnas -->
+        <div class="grid grid-cols-2 gap-3 sm:gap-5 mb-2 px-1">
+            <div class="flex items-center justify-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-700/80">
+                <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                <span>Español</span>
+            </div>
+            <div class="flex items-center justify-center gap-1.5 text-xs font-bold uppercase tracking-wider text-indigo-700/80">
+                <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+                <span>Čeština</span>
+            </div>
+        </div>
+
+        <!-- Contenedor de 2 Columnas x 4 Filas -->
+        <div id="game-board" class="grid grid-cols-2 gap-3 sm:gap-5">
+            <!-- Columna Izquierda: Español -->
+            <div id="col-es" class="flex flex-col gap-2.5 sm:gap-3.5"></div>
+            <!-- Columna Derecha: Checo -->
+            <div id="col-cz" class="flex flex-col gap-2.5 sm:gap-3.5"></div>
+        </div>
+
+    </main>
+
+    <!-- PIE DE PÁGINA CON BOTÓN DE NUEVA COMBINACIÓN -->
+    <footer class="w-full max-w-4xl mx-auto px-4 pb-4 pt-2 flex items-center justify-between gap-3">
+        <div class="text-xs text-slate-400 hidden sm:block">
+            Sin repeticiones hasta completar todo tu mazo.
+        </div>
+        <button onclick="skipRound()"
+            class="w-full sm:w-auto ml-auto flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-600 border border-slate-200/90 font-semibold text-xs sm:text-sm shadow-sm transition">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            <span>Nueva combinación</span>
+        </button>
+    </footer>
+
+    <!-- MODAL: GESTOR DE BASE DE DATOS -->
+    <div id="db-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-3 sm:p-5">
+        <div class="bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-200 flex flex-col max-h-[90dvh] overflow-hidden">
+            
+            <!-- Cabecera Modal -->
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+                <div>
+                    <h2 class="font-display font-bold text-lg sm:text-xl text-slate-900">Tu Base de Datos de Palabras</h2>
+                    <p class="text-xs text-slate-500 mt-0.5">Pega tu lista en formato <code class="bg-slate-200/70 px-1.5 py-0.5 rounded text-slate-700 font-mono">{q: "Español", a: "Checo"},</code></p>
+                </div>
+                <button onclick="closeDatabaseModal()" class="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 transition">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Cuerpo Modal -->
+            <div class="p-4 sm:p-5 flex-1 overflow-y-auto flex flex-col gap-3">
+                <div class="flex flex-wrap items-center justify-between gap-2 bg-indigo-50/80 border border-indigo-100 rounded-2xl px-3.5 py-2.5 text-xs text-indigo-900">
+                    <span>💡 Puedes pegar todo el bloque de código o solo las líneas. Se guarda automáticamente en tu navegador.</span>
+                    <span id="modal-word-count" class="font-bold bg-white px-2.5 py-1 rounded-lg border border-indigo-200 text-indigo-700">0 palabras detectadas</span>
+                </div>
+
+                <!-- Mensaje de estado dentro del modal -->
+                <div id="modal-feedback" class="hidden px-3.5 py-2.5 rounded-xl text-xs font-semibold"></div>
+
+                <textarea id="db-textarea" rows="11" spellcheck="false"
+                    placeholder='{q: "Casco, m.", a: "helma"},&#10;{q: "Manzana, f.", a: "jablko"},'
+                    class="w-full flex-1 font-mono text-xs sm:text-sm p-3.5 rounded-2xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none bg-slate-50 text-slate-800 leading-relaxed resize-none"></textarea>
+            </div>
+
+            <!-- Pie Modal -->
+            <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
+                <button onclick="restoreDefaultDatabase()"
+                    class="px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-200/70 transition">
+                    Restaurar ejemplo
+                </button>
+                <div class="flex items-center gap-2 ml-auto">
+                    <button onclick="closeDatabaseModal()"
+                        class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-200/70 transition">
+                        Cancelar
+                    </button>
+                    <button onclick="saveDatabaseFromModal()"
+                        class="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm shadow-indigo-200 transition">
+                        Guardar y Jugar
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * BASE DE DATOS DE EJEMPLO (Formato exacto solicitado)
+         */
+        const DEFAULT_WORDS = [
+            {q: "Casco, m.", a: "helma"},
+            {q: "Mochila, f.", a: "batoh"},
+            {q: "Brújula, f.", a: "kompas"},
+            {q: "Linterna, f.", a: "baterka"},
+            {q: "Sendero, m.", a: "stezka"},
+            {q: "Cumbre, f.", a: "vrchol"},
+            {q: "Refugio, m.", a: "útulek / chata"},
+            {q: "Cuerda, f.", a: "lano"},
+            {q: "Puente, m.", a: "most"},
+            {q: "Cascada, f.", a: "vodopád"},
+            {q: "Bosque, m.", a: "les"},
+            {q: "Lago, m.", a: "jezero"},
+            {q: "Niebla, f.", a: "mlha"},
+            {q: "Relámpago, m.", a: "blesk"},
+            {q: "Amanecer, m.", a: "svítání"},
+            {q: "Atardecer, m.", a: "západ slunce"},
+            {q: "Espejo, m.", a: "zrcadlo"},
+            {q: "Llave, f.", a: "klíč"},
+            {q: "Ventana, f.", a: "okno"},
+            {q: "Reloj, m.", a: "hodinky"}
+        ];
+
+        const STORAGE_KEY = 'es_cz_vocab_game_db_v1';
+
+        // Estado global del juego
+        let database = [];
+        let unusedIndices = []; // Para asegurar que pasen todas las palabras antes de repetir
+        let currentRoundPairs = [];
+        let selectedEs = null; // { id, element }
+        let selectedCz = null; // { id, element }
+        let matchedInRound = 0;
+        let isLocked = false;
+
+        // Estadísticas
+        let roundNumber = 1;
+        let streak = 0;
+        let totalMatched = 0;
+        let totalAttempts = 0;
+        let soundEnabled = true;
+
+        // Contexto de Audio Web API (sin archivos externos)
+        let audioCtx = null;
+
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                if (AudioContext) {
+                    audioCtx = new AudioContext();
+                }
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playTone(type) {
+            if (!soundEnabled) return;
+            try {
+                initAudio();
+                if (!audioCtx) return;
+
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                if (type === 'select') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(520, now);
+                    gain.gain.setValueAtTime(0.06, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+                    osc.start(now);
+                    osc.stop(now + 0.08);
+                } else if (type === 'match') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(523.25, now); // Do5
+                    osc.frequency.setValueAtTime(659.25, now + 0.08); // Mi5
+                    gain.gain.setValueAtTime(0.1, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+                    osc.start(now);
+                    osc.stop(now + 0.25);
+                } else if (type === 'round') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(523.25, now); // Do5
+                    osc.frequency.setValueAtTime(659.25, now + 0.09); // Mi5
+                    osc.frequency.setValueAtTime(783.99, now + 0.18); // Sol5
+                    osc.frequency.setValueAtTime(1046.50, now + 0.27); // Do6
+                    gain.gain.setValueAtTime(0.11, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+                    osc.start(now);
+                    osc.stop(now + 0.48);
+                } else if (type === 'error') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(180, now);
+                    osc.frequency.linearRampToValueAtTime(135, now + 0.18);
+                    gain.gain.setValueAtTime(0.07, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+                    osc.start(now);
+                    osc.stop(now + 0.22);
+                }
+            } catch (e) {
+                // Ignorar errores de audio en navegadores restrictivos
+            }
+        }
+
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            document.getElementById('icon-sound-on').classList.toggle('hidden', !soundEnabled);
+            document.getElementById('icon-sound-off').classList.toggle('hidden', soundEnabled);
+            if (soundEnabled) playTone('select');
+        }
+
+        /**
+         * PARSER INTELIGENTE DE BASE DE DATOS
+         * Extrae todos los pares {q: "...", a: "..."} sin importar si hay comas finales,
+         * comillas simples/dobles, saltos de línea o declaración const palabras = [...]
+         */
+        function parseDatabaseText(rawText) {
+            const results = [];
+            if (!rawText || typeof rawText !== 'string') return results;
+
+            // Regex robusto que captura objetos con claves q y a (con o sin comillas en las claves)
+            const objectRegex = /\{[^{}]*?\bq\s*:\s*(['"`])((?:\\.|(?!\1)[^\\])*)\1[^{}]*?\ba\s*:\s*(['"`])((?:\\.|(?!\3)[^\\])*)\3[^{}]*?\}/gs;
+            let match;
+
+            while ((match = objectRegex.exec(rawText)) !== null) {
+                const qText = unescapeString(match[2]).trim();
+                const aText = unescapeString(match[4]).trim();
+                if (qText && aText) {
+                    results.push({ q: qText, a: aText });
+                }
+            }
+
+            // También soporta si el usuario invirtió el orden a {a: "...", q: "..."}
+            if (results.length === 0) {
+                const reverseRegex = /\{[^{}]*?\ba\s*:\s*(['"`])((?:\\.|(?!\1)[^\\])*)\1[^{}]*?\bq\s*:\s*(['"`])((?:\\.|(?!\3)[^\\])*)\3[^{}]*?\}/gs;
+                while ((match = reverseRegex.exec(rawText)) !== null) {
+                    const aText = unescapeString(match[2]).trim();
+                    const qText = unescapeString(match[4]).trim();
+                    if (qText && aText) {
+                        results.push({ q: qText, a: aText });
+                    }
+                }
+            }
+
+            return results;
+        }
+
+        function unescapeString(str) {
+            return str.replace(/\\(['"`\\])/g, '$1');
+        }
+
+        function formatDatabaseToText(dbArray) {
+            return dbArray.map(item => `        {q: ${JSON.stringify(item.q)}, a: ${JSON.stringify(item.a)}},`).join('\n');
+        }
+
+        /**
+         * INICIALIZACIÓN Y GESTIÓN DE MAZO SIN REPETICIONES INMEDIATAS
+         */
+        function loadDatabase() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    if (Array.isArray(parsed) && parsed.length >= 4) {
+                        database = parsed;
+                        return;
+                    }
+                }
+            } catch (e) {
+                console.warn("No se pudo leer localStorage, usando base por defecto.");
+            }
+            database = [...DEFAULT_WORDS];
+        }
+
+        function refillUnusedPool(excludeIds = []) {
+            unusedIndices = [];
+            for (let i = 0; i < database.length; i++) {
+                if (!excludeIds.includes(i)) {
+                    unusedIndices.push(i);
+                }
+            }
+            shuffleArray(unusedIndices);
+        }
+
+        function shuffleArray(arr) {
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            return arr;
+        }
+
+        /**
+         * GENERACIÓN DE NUEVA RONDA (4 PARES = 8 TARJETAS)
+         */
+        function startNewRound() {
+            selectedEs = null;
+            selectedCz = null;
+            matchedInRound = 0;
+            isLocked = false;
+
+            // Ocultar banner de ronda completada
+            const banner = document.getElementById('round-banner');
+            const hint = document.getElementById('helper-hint');
+            banner.classList.add('hidden');
+            banner.classList.remove('flex');
+            hint.classList.remove('hidden');
+
+            // Seleccionar 4 índices únicos sin repetir hasta agotar el mazo
+            const chosenIndices = [];
+            while (chosenIndices.length < 4 && database.length >= 4) {
+                if (unusedIndices.length === 0) {
+                    refillUnusedPool(chosenIndices);
+                }
+                const nextIdx = unusedIndices.pop();
+                if (!chosenIndices.includes(nextIdx)) {
+                    chosenIndices.push(nextIdx);
+                }
+            }
+
+            currentRoundPairs = chosenIndices.map((dbIndex, idx) => ({
+                pairId: idx,
+                es: database[dbIndex].q,
+                cz: database[dbIndex].a
+            }));
+
+            renderBoard();
+            updateStatsUI();
+        }
+
+        function renderBoard() {
+            const colEs = document.getElementById('col-es');
+            const colCz = document.getElementById('col-cz');
+            colEs.innerHTML = '';
+            colCz.innerHTML = '';
+
+            // Mezclar independientemente cada columna
+            const esCards = shuffleArray([...currentRoundPairs]);
+            const czCards = shuffleArray([...currentRoundPairs]);
+
+            esCards.forEach((item, index) => {
+                const btn = createCardElement(item.es, item.pairId, 'es', index);
+                colEs.appendChild(btn);
+            });
+
+            czCards.forEach((item, index) => {
+                const btn = createCardElement(item.cz, item.pairId, 'cz', index);
+                colCz.appendChild(btn);
+            });
+        }
+
+        function createCardElement(text, pairId, lang, animIndex) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.style.animationDelay = `${animIndex * 45}ms`;
+            btn.className = [
+                'word-card card-enter w-full min-h-[64px] sm:min-h-[76px] px-3 py-3 sm:px-5 sm:py-4',
+                'rounded-2xl bg-white border-2 border-slate-200/90 shadow-sm',
+                'hover:border-slate-300 hover:shadow-md',
+                'flex items-center justify-center text-center',
+                'font-semibold text-sm sm:text-base md:text-lg text-slate-800 leading-snug break-words'
+            ].join(' ');
+
+            btn.textContent = text;
+            btn.dataset.pairId = pairId;
+            btn.dataset.lang = lang;
+
+            btn.addEventListener('click', () => handleCardClick(btn, pairId, lang));
+            return btn;
+        }
+
+        /**
+         * LÓGICA DE EMPAREJAMIENTO AL TOCAR TARJETAS
+         */
+        function handleCardClick(element, pairId, lang) {
+            if (isLocked || element.classList.contains('matched')) return;
+
+            // Si toca la misma tarjeta ya seleccionada, la deselecciona
+            if (lang === 'es' && selectedEs && selectedEs.element === element) {
+                element.classList.remove('selected');
+                selectedEs = null;
+                playTone('select');
+                return;
+            }
+            if (lang === 'cz' && selectedCz && selectedCz.element === element) {
+                element.classList.remove('selected');
+                selectedCz = null;
+                playTone('select');
+                return;
+            }
+
+            playTone('select');
+
+            // Seleccionar tarjeta en su columna correspondiente
+            if (lang === 'es') {
+                if (selectedEs) selectedEs.element.classList.remove('selected');
+                element.classList.add('selected');
+                selectedEs = { pairId, element };
+            } else {
+                if (selectedCz) selectedCz.element.classList.remove('selected');
+                element.classList.add('selected');
+                selectedCz = { pairId, element };
+            }
+
+            // Si hay una seleccionada en cada columna, comprobar pareja
+            if (selectedEs && selectedCz) {
+                checkMatch();
+            }
+        }
+
+        function checkMatch() {
+            isLocked = true;
+            totalAttempts++;
+
+            const esObj = selectedEs;
+            const czObj = selectedCz;
+
+            if (esObj.pairId === czObj.pairId) {
+                // ¡ACIERTO!
+                esObj.element.classList.remove('selected');
+                czObj.element.classList.remove('selected');
+                esObj.element.classList.add('matched');
+                czObj.element.classList.add('matched');
+
+                selectedEs = null;
+                selectedCz = null;
+                matchedInRound++;
+                totalMatched++;
+                streak++;
+                isLocked = false;
+
+                updateStatsUI();
+
+                if (matchedInRound === 4) {
+                    // Ronda completada
+                    playTone('round');
+                    const banner = document.getElementById('round-banner');
+                    const hint = document.getElementById('helper-hint');
+                    hint.classList.add('hidden');
+                    banner.classList.remove('hidden');
+                    banner.classList.add('flex');
+
+                    setTimeout(() => {
+                        roundNumber++;
+                        startNewRound();
+                    }, 1050);
+                } else {
+                    playTone('match');
+                }
+            } else {
+                // ERROR
+                playTone('error');
+                streak = 0;
+                updateStatsUI();
+
+                esObj.element.classList.remove('selected');
+                czObj.element.classList.remove('selected');
+                esObj.element.classList.add('error');
+                czObj.element.classList.add('error');
+
+                setTimeout(() => {
+                    esObj.element.classList.remove('error');
+                    czObj.element.classList.remove('error');
+                    selectedEs = null;
+                    selectedCz = null;
+                    isLocked = false;
+                }, 460);
+            }
+        }
+
+        function skipRound() {
+            if (isLocked) return;
+            playTone('select');
+            roundNumber++;
+            startNewRound();
+        }
+
+        function updateStatsUI() {
+            document.getElementById('stat-round').textContent = roundNumber;
+            document.getElementById('stat-streak').textContent = `${streak} 🔥`;
+            document.getElementById('stat-matched').textContent = totalMatched;
+
+            const accuracy = totalAttempts === 0 ? 100 : Math.round((totalMatched / totalAttempts) * 100);
+            document.getElementById('stat-accuracy').textContent = `${accuracy}%`;
+
+            const remaining = unusedIndices.length;
+            document.getElementById('deck-status-label').textContent =
+                `${database.length} palabras · ${remaining} pendientes en ciclo`;
+        }
+
+        /**
+         * GESTIÓN DEL MODAL DE BASE DE DATOS
+         */
+        function openDatabaseModal() {
+            const modal = document.getElementById('db-modal');
+            const textarea = document.getElementById('db-textarea');
+            const feedback = document.getElementById('modal-feedback');
+
+            feedback.classList.add('hidden');
+            textarea.value = formatDatabaseToText(database);
+            updateModalLiveCount();
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeDatabaseModal() {
+            const modal = document.getElementById('db-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function updateModalLiveCount() {
+            const textarea = document.getElementById('db-textarea');
+            const parsed = parseDatabaseText(textarea.value);
+            const badge = document.getElementById('modal-word-count');
+            badge.textContent = `${parsed.length} ${parsed.length === 1 ? 'palabra detectada' : 'palabras detectadas'}`;
+        }
+
+        document.getElementById('db-textarea').addEventListener('input', updateModalLiveCount);
+
+        function showModalFeedback(message, isError = false) {
+            const feedback = document.getElementById('modal-feedback');
+            feedback.textContent = message;
+            feedback.className = `px-3.5 py-2.5 rounded-xl text-xs font-semibold ${
+                isError
+                    ? 'bg-red-50 text-red-700 border border-red-200'
+                    : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+            }`;
+            feedback.classList.remove('hidden');
+        }
+
+        function saveDatabaseFromModal() {
+            const textarea = document.getElementById('db-textarea');
+            const parsed = parseDatabaseText(textarea.value);
+
+            if (parsed.length < 4) {
+                showModalFeedback('⚠️ Necesitas al menos 4 palabras válidas con formato {q: "...", a: "..."} para jugar.', true);
+                return;
+            }
+
+            database = parsed;
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(database));
+            } catch (e) {
+                console.warn('No se pudo guardar en localStorage.');
+            }
+
+            // Reiniciar ciclo de palabras y empezar ronda fresca
+            refillUnusedPool();
+            roundNumber = 1;
+            streak = 0;
+            totalMatched = 0;
+            totalAttempts = 0;
+
+            playTone('round');
+            closeDatabaseModal();
+            startNewRound();
+        }
+
+        function restoreDefaultDatabase() {
+            const textarea = document.getElementById('db-textarea');
+            textarea.value = formatDatabaseToText(DEFAULT_WORDS);
+            updateModalLiveCount();
+            showModalFeedback('Lista de ejemplo cargada en el editor. Pulsa "Guardar y Jugar" para aplicarla.', false);
+        }
+
+        // Cerrar modal al hacer clic fuera del cuadro
+        document.getElementById('db-modal').addEventListener('click', (e) => {
+            if (e.target.id === 'db-modal') {
+                closeDatabaseModal();
+            }
+        });
+
+        // Arrancar juego al cargar la página
+        window.onload = function () {
+            loadDatabase();
+            refillUnusedPool();
+            startNewRound();
+        };
+    </script>
+</body>
+</html>
